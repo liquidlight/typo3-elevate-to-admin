@@ -1,3 +1,15 @@
+# 2.5.0
+
+**15th December 2026**
+
+#### Fix
+
+- Block elevation via a spoofed `TYPO3-Context` header (TYPO3-CORE-SA-2026-040) (#19)
+
+#### Dependencies
+
+- Require TYPO3 13.4.42+ or 14.3.14+ (#19)
+
 # 2.4.0
 
 **4th November 2026**
