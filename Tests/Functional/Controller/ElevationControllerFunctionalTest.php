@@ -65,6 +65,69 @@ class ElevationControllerFunctionalTest extends FunctionalTestCase
 		$this->assertGreaterThan(0, $updatedRecord[self::FIELD_ADMIN_SINCE]);
 	}
 
+	public function testElevateActionRefusesRequestWithTypo3ContextHeader(): void
+	{
+		$userData = $this->getDatabaseRecord(self::TABLE_BE_USERS, [
+			'uid' => $this->testUserId,
+		]);
+
+		$backendUser = $this->createBackendUser($userData);
+		$this->setGlobalBackendUser($backendUser);
+
+		$loggerMock = $this->createMock(LoggerInterface::class);
+		$loggerMock->expects($this->once())
+			->method('warning')
+			->with(
+				'User attempted elevation with a TYPO3-Context request header',
+				$this->callback(fn (array $context): bool => $context['user_id'] === $this->testUserId
+					&& $context['component'] === 'll_elevate_to_admin')
+			)
+		;
+		$subject = new ElevationController($loggerMock);
+
+		$request = $this->createRequest()->withHeader('TYPO3-Context', 'Development');
+		$response = $subject->elevateAction($request);
+
+		$this->assertInstanceOf(JsonResponse::class, $response);
+		$responseData = json_decode($response->getBody()->getContents(), true);
+
+		$this->assertFalse($responseData['success']);
+		$this->assertSame('translated_LLL:EXT:ll_elevate_to_admin/Resources/Private/Language/locallang.xlf:error.access_denied', $responseData['message']);
+
+		// The user is allowed to elevate, so an unchanged record shows the header stopped it
+		$updatedRecord = $this->getDatabaseRecord(self::TABLE_BE_USERS, [
+			'uid' => $this->testUserId,
+		]);
+
+		$this->assertEquals(0, $updatedRecord['admin']);
+		$this->assertEquals(0, $updatedRecord[self::FIELD_ADMIN_SINCE]);
+	}
+
+	public function testElevateActionSucceedsWithoutTypo3ContextHeader(): void
+	{
+		$userData = $this->getDatabaseRecord(self::TABLE_BE_USERS, [
+			'uid' => $this->testUserId,
+		]);
+
+		$backendUser = $this->createBackendUser($userData);
+		$this->setGlobalBackendUser($backendUser);
+
+		$request = $this->createRequest()->withHeader('Accept', 'application/json');
+		$this->assertFalse($request->hasHeader('TYPO3-Context'));
+
+		$response = $this->subject->elevateAction($request);
+		$responseData = json_decode($response->getBody()->getContents(), true);
+
+		$this->assertTrue($responseData['success']);
+
+		$updatedRecord = $this->getDatabaseRecord(self::TABLE_BE_USERS, [
+			'uid' => $this->testUserId,
+		]);
+
+		$this->assertEquals(1, $updatedRecord['admin']);
+		$this->assertGreaterThan(0, $updatedRecord[self::FIELD_ADMIN_SINCE]);
+	}
+
 	public function testElevateActionHandlesUserWithoutPermission(): void
 	{
 		// Update user to not have elevation permission
