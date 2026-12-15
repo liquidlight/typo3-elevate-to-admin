@@ -36,6 +36,17 @@ class ElevationController
 			return new JsonResponse(['success' => false, 'message' => $this->translate('error.authentication_required')]);
 		}
 
+		// Unpatched cores (TYPO3-CORE-SA-2026-040) take the application context from this
+		// header, and sudo mode is skipped in Development, so the password would never be asked.
+		// A context set in the server environment (e.g. DDEV) is not a request header.
+		if ($request->hasHeader('TYPO3-Context')) {
+			$this->logger->warning(
+				'User attempted elevation with a TYPO3-Context request header',
+				$this->createLogContext(['user_id' => (int)($backendUser->user['uid'] ?? 0)])
+			);
+			return new JsonResponse(['success' => false, 'message' => $this->translate('error.access_denied')]);
+		}
+
 		return $this->elevateToAdmin($backendUser);
 	}
 
